@@ -19,7 +19,7 @@ export function pagesIn(quote: string): number | undefined {
 function writer(quote: string): "client" | "me" | undefined {
   if (!/\b(?:text|copy|content|write|writing|write-?ups?|descriptions?)\b/i.test(quote)) return undefined;
   if (/\byou(?:['’]ll)?\b(?!r)/i.test(quote)) return "me";
-  if (/\b(?:we|i|our|my|us)\b|\bready\b/i.test(quote)) return "client";
+  if (/\b(?:we|i|our|my|us)\b|\bready\b|\bby\s+\w|\battached\b/i.test(quote)) return "client";
 }
 
 function doneIn(quote: string): Guesses["done"] {

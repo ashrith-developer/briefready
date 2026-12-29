@@ -45,10 +45,14 @@ export function extract(request: string): Candidate[] {
   };
   // Who provides what. This runs first, so "we will send photos by 5 January" is not taken as the project deadline
   for (const m of request.matchAll(re(`\\b${GIVER}(?:['’]ll| will| can| have| already have| shall| should)?\\b[^.,;!?\\n]{0,25}\\b(?:send|provide|share|supply|give|write|upload|have|ready|take|need)\\b[^.;!?\\n]{0,60}?\\b${MATERIAL}\\b(?:\\s*(?:,|and|&)\\s*(?:the |our |all )?${MATERIAL}\\b)*`))) addContent(m.index, m.index + m[0].length);
-  for (const m of request.matchAll(re(`\\b(?:content|text|copy|photos|images|logo)\\b[^.,;!?\\n]{0,20}\\b(?:is|are|will be)\\b[^.,;!?\\n]{0,15}\\b(?:ready|provided|attached|with us|from (?:us|you|me))\\b`))) addContent(m.index, m.index + m[0].length);
+  for (const m of request.matchAll(re(`\\b(?:content|text|copy|photos|images|logo)\\b[^.,;!?\\n]{0,20}\\b(?:is|are|will be)\\b[^.,;!?\\n]{0,15}\\b(?:ready|(?:provided|written|supplied|sent|given)(?: by [^.,;!?\\n]{2,40})?|attached(?: \\w+)?|with us|from (?:us|you|me))\\b`))) addContent(m.index, m.index + m[0].length);
 
   // Deadline: real dates first, then words about time
-  for (const d of findDates(request)) addClause("deadline", d.index, d.index + d.text.length);
+  for (const d of findDates(request)) {
+    const c = clauseAround(request, d.index, d.index + d.text.length);
+    // "our camp on 14 Feb" is the date of an event. It is only a deadline if the client says so.
+    if (/\b(?:by|before|until|till|tak|due|deadline|need(?:ed)?|want|ready|live|launch\w*|deliver\w*|finish\w*|complete\w*|done|last date|latest|submit\w*)\b/i.test(request.slice(c.start, d.index + d.text.length + 25)) && !/\bfor\b[^,]*\bon\s*$/i.test(request.slice(c.start, d.index))) add("deadline", c.start, c.end);
+  }
   for (const m of request.matchAll(re("\\b(?:asap|jaldi(?: se)?|as soon as possible|urgent(?:ly)?|quickly|immediately|deadline|launch(?:ing)? (?:by|on|before)|(?:need|want|ready|done|finished|live|delivered)[^.,;!?\\n]{0,20}\\b(?:by|before|within|in time for|soon))\\b"))) {
     if (free(m.index, m.index + m[0].length)) {
       let c = clauseAround(request, m.index, m.index + m[0].length);
@@ -72,16 +76,33 @@ export function extract(request: string): Candidate[] {
     if (counted || (m[1] && /,|\band\b/.test(m[1]))) addPhrase("deliverables", m.index, m.index + m[0].length);
   }
 
+  for (const m of request.matchAll(re(`\\buse (?:our|my) (?:existing |own |current )?${MATERIAL}\\b(?: \\(attached\\))?`))) addContent(m.index, m.index + m[0].length);
+
+  // Counted items, such as "3 Instagram posts"
+  for (const m of request.matchAll(re(`\\b${NUM}\\s+(?:[a-z]+\\s+){0,2}(?:posts?|posters?|reels?|videos?|logos?|designs?|banners?|flyers?|slides?|articles?|stories|illustrations?|emails?|templates?|products?)\\b`))) addPhrase("deliverables", m.index, m.index + m[0].length);
+
   // Approval, done and ownership are only taken from direct statements
   for (const m of request.matchAll(re("\\b(?:approv(?:e|es|al|ed by)|sign(?:s)?[- ]?off|final (?:say|decision)|rounds? of (?:changes|revisions?|edits)|revisions?)\\b"))) addClause("approval", m.index, m.index + m[0].length);
   for (const m of request.matchAll(re("\\b(?:(?:done|finished|complete[d]?) (?:when|once|means)|final delivery|hand(?:ed)? ?over (?:when|once|after))\\b"))) addClause("done", m.index, m.index + m[0].length);
   for (const m of request.matchAll(re("\\b(?:source (?:code|files?)|own(?:s|ership)?(?: of)? (?:the |all )?(?:code|files|rights|design|domain)|full rights|copyright|admin access|in (?:our|my) name)\\b"))) addClause("ownership", m.index, m.index + m[0].length);
 
   // What people must be able to do
-  for (const m of request.matchAll(re("\\b(?:be able to|(?:customers|users|people|visitors|clients|guests|students|patients|members|parents|they) (?:can|must|should|will|need to))\\s+(?!be able)([^.,;!?\\n]{4,90})"))) {
+  for (const m of request.matchAll(re("\\b(?:be able to|(?:(?:customer|user|visitor|client|guest|student|patient|member|parent|buyer|seller|teacher|admin)s?|people|they) (?:can|must|should|will|need to))\\s+(?!be able)([^.,;!?\\n]{4,90})"))) {
     const at = m.index + m[0].length - m[1].length;
     const and = m[1].search(/\s+and\s+(?:also\s+)?(?:we|i|you|it|the|customers|users|people|visitors|guests|students|parents|patients|members|teachers|admins?|staff)\b/i);
     addPhrase("features", at, at + (and > 0 ? and : m[1].length));
+  }
+  // "with a hero section, pricing table and FAQ"
+  for (const m of request.matchAll(/\b(?:with|(?:should|must|will|to|needs? to) (?:have|include)|includes?|including|there (?:should|must|will) be)\s+([^.;:!?\n]{3,160})/gi)) {
+    let at = m.index + m[0].length - m[1].length;
+    for (const part of m[1].split(/(\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)/)) {
+      const item = part.replace(/^(?:an?|the|also)\s+/i, ""), from = at + part.length - item.length;
+      at += part.length;
+      const words = item.trim().split(/\s+/).length;
+      if (!/[a-z]{3}/i.test(item) || /^\s*,?\s*(?:and)?\s*$/i.test(part) || words > 12) continue;
+      if (/^(?:me|us|you|it|this|that|our|my|your|budget|in|on|by|before|the)\b/i.test(item) || new RegExp(`^(?:${NUM}\\s+)?(?:pages?|screens?)\\b`, "i").test(item)) continue;
+      addPhrase("features", from, from + item.length);
+    }
   }
   for (const m of request.matchAll(re(`\\b${FEATURES}\\b`))) addPhrase("features", m.index, m.index + m[0].length);
 
@@ -105,6 +126,10 @@ export function extract(request: string): Candidate[] {
     if (cut > 0) tail = tail.slice(0, cut);
     const end = main.index + main[0].length - (main[1]?.length ?? 0) + tail.length;
     add(tail ? "purpose" : "deliverables", main.index, end);
+  }
+  if (!found.some((f) => f.topic === "purpose")) {
+    const m = request.match(/\bfor (?:our|my) [^.,;:!?\n]{3,60}?(?=\s+(?:on|by|before|with|and|which|that|in|to|asap)\b|[.,;:!?\n]|$)/i);
+    if (m) addPhrase("purpose", m.index!, m.index! + m[0].length);
   }
   for (const m of request.matchAll(/\b(?:mere|mera|meri|hamare|hamara|hamari|apne)\s+[^.,;!?\n]{2,50}?\s+ke\s+liye\b/gi)) addPhrase("purpose", m.index, m.index + m[0].length);
   for (const m of request.matchAll(re("\\b(?:goal|aim|purpose|target audience|audience) (?:is|are|will be)\\b"))) addClause("purpose", m.index, m.index + m[0].length);

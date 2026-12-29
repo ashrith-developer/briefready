@@ -65,5 +65,16 @@ export function findMissing(points: Point[], kind: "software" | "design" = "soft
   });
 }
 
+/** Sentences that no point came from. They are shown to the user, so nothing is dropped silently. */
+export function unsorted(r: Review): string[] {
+  const out: string[] = [];
+  for (const m of r.request.matchAll(/[^.!?\n]+(?:[.!?](?!\s|$)[^.!?\n]*)*[.!?]?/g)) {
+    const a = m.index, b = a + m[0].length, t = m[0].trim();
+    if (t.split(/\s+/).length < 3 || /^(?:hi|hello|hey|dear|thanks|thank you|regards|subject|please let me know|hope)\b/i.test(t)) continue;
+    if (!r.points.some((p) => p.start < b && p.end > a)) out.push(t);
+  }
+  return out;
+}
+
 /** True when the text has nothing to do with a project, so no brief should be shown. */
 export const isEmptyReview = (r: Review) => !looksLikeProject(r.request) || r.points.every((p) => p.topic === "wording");
