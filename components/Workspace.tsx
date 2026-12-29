@@ -112,7 +112,7 @@ export function Workspace({ aiOn }: { aiOn: boolean }) {
             placeholder="Paste the message exactly as the client sent it" onChange={(e) => { setRequest(e.target.value); if (error) setError(""); }} />
           <p id="req-error" className="error" role="alert">{error}</p>
           <p id="req-note" className="note">
-            {aiOn && !keepHere ? "This text is sent to Google’s Gemini AI to be read. Remove phone numbers, passwords and other private details first. " : "This text stays in your browser. "}
+            {aiOn && !keepHere ? "This text is sent to Google’s Gemini AI, and Google may use it to improve its products. Remove phone numbers, passwords and other private details first. " : "This text stays in your browser. "}
             Nothing is saved on our server.
           </p>
           {aiOn && <label className="check"><input type="checkbox" checked={keepHere} onChange={(e) => setKeepHere(e.target.checked)} /> Keep it on this device and check it without AI</label>}
